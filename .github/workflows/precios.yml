@@ -1,0 +1,35 @@
+name: Prueba de precios
+on:
+  workflow_dispatch:
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Leer precios de Agua Jane 1 L
+        run: |
+          python3 - <<'PY'
+          import json, re, urllib.request
+
+          def bajar(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (prueba de precios)"})
+              return urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+
+          ruta = "/agua-lavar-jane-bt-1-l-810055/p"
+          for nombre, dominio in [("Disco", "disco"), ("Devoto", "devoto"), ("Geant", "geant")]:
+              try:
+                  html = bajar("https://www." + dominio + ".com.uy" + ruta)
+                  m = re.search(r'"price"\s*:\s*"?(\d+(?:\.\d+)?)', html)
+                  print(nombre, "-> $", m.group(1) if m else "pagina leida, sin precio")
+              except Exception as e:
+                  print(nombre, "-> ERROR:", e)
+
+          try:
+              datos = json.loads(bajar("https://www.tata.com.uy/api/catalog_system/pub/products/search?ft=agua%20jane"))
+              for p in datos[:10]:
+                  oferta = p["items"][0]["sellers"][0]["commertialOffer"]
+                  print("Ta-Ta ->", p["productName"], "$", oferta["Price"])
+              if not datos:
+                  print("Ta-Ta -> sin resultados")
+          except Exception as e:
+              print("Ta-Ta -> ERROR:", e)
+          PY
