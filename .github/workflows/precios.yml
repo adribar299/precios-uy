@@ -8,7 +8,7 @@ jobs:
       - name: Leer precios de Agua Jane 1 L
         run: |
           python3 - <<'PY'
-          import json, re, urllib.request
+          import re, urllib.request
 
           def bajar(url):
               req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (prueba de precios)"})
@@ -24,12 +24,10 @@ jobs:
                   print(nombre, "-> ERROR:", e)
 
           try:
-              datos = json.loads(bajar("https://www.tata.com.uy/api/catalog_system/pub/products/search?ft=agua%20jane"))
-              for p in datos[:10]:
-                  oferta = p["items"][0]["sellers"][0]["commertialOffer"]
-                  print("Ta-Ta ->", p["productName"], "$", oferta["Price"])
-              if not datos:
-                  print("Ta-Ta -> sin resultados")
+              html = bajar("https://www.tata.com.uy/agua-jane-envase-plastico-1lt-956/p")
+              m = re.search(r'"(?:price|lowPrice)"\s*:\s*"?(\d+(?:\.\d+)?)', html)
+              print("Ta-Ta -> $", m.group(1) if m else "pagina leida, sin precio")
           except Exception as e:
               print("Ta-Ta -> ERROR:", e)
           PY
+
