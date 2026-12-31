@@ -9,6 +9,10 @@ button{background:#0b6b45;color:#fff;border:0;font-weight:700}.c{border:1px soli
 const S={disco:'Disco',devoto:'Devoto',geant:'Géant'};
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 const TIPOS=[
+{q:/(jabon (para |de )?)?lavarropas?/,c:'jabon lavarropas',si:/jabon|detergente/,no:/maquina lavavajilla|limpia ?lavarropas|pastilla lava maquina/},
+{q:/papel higienico/,c:'papel higienico',si:/^papel higienico/},
+{q:/refrescos?/,c:'refresco',si:/./},
+...['harina','azucar','aceite','arroz','pan','salsa','fideos','manteca','hamburguesa'].map(k=>{const r=k.replace(/s$/,'');return{q:new RegExp('^'+r+'(e?s)?\\b'),c:k,si:new RegExp('^'+r+'(e?s)?\\b')}}),
 {q:/lavandina|agua ?jane/,c:'lavandinas',si:/lavandina|agua jane/,no:/pack/},
 {q:/detergente|lavavajilla|jabon (de |para )?(fregar|vajilla|platos)/,c:'detergentes-lavavajillas',si:/deter/,no:/pack|maquina|pastilla|tableta|capsula|abrillantador|limpia ?maquina|inodoro|desengrasante|suavizante|diluir|^sal /},
 {q:/^leche/,c:'leches',si:/^leche/,no:/chocolatada|polvo|condensada|fermentada|frutilla|cabra|pack/}];
@@ -17,7 +21,7 @@ function medida(n){const m=n.match(/(\d+(?: \d{1,2})?) ?(kg|g|ml|cc|l)\b/);if(!m
 let v=+m[1].replace(' ','.'),u=m[2];if(u=='kg'||u=='l')return[v,u=='l'?'litro':'kg'];if(m[1].includes(' '))return[v,'litro'];return[v/1000,u=='g'?'kg':'litro']}
 function buscar(l){const q=norm(l),t=TIPOS.find(t=>t.q.test(q));
 let extra=t?q.replace(t.q,''):q;const w=extra.split(/\s+/).filter(x=>x&&!['de','para','la','el'].includes(x));
-const g={};for(const x of D){const n=norm(x.n);if(t&&(x.c!=t.c||!t.si.test(n)||t.no.test(n)))continue;
+const g={};for(const x of D){const n=norm(x.n);if(t&&(x.c!=t.c||!t.si.test(n)||(t.no&&t.no.test(n))))continue;
 if(!w.every(y=>n.includes(y)))continue;(g[x.id]=g[x.id]||{n:x.n,p:{}}).p[x.t]=x.p}
 return Object.values(g).map(o=>{o.min=Math.min(...Object.values(o.p));const m=medida(o.n);o.u=m?o.min/m[0]:null;o.um=m?m[1]:'';return o}).sort((a,b)=>(a.u??1e9)-(b.u??1e9)||a.min-b.min)}
 const $=i=>document.getElementById(i),m=v=>'$'+v.toLocaleString('es-UY',{maximumFractionDigits:2});
@@ -33,3 +37,4 @@ $('t').value=$('t').value||'Leche entera larga vida\nDetergente\nAgua Jane';
 $('go').onclick=()=>{sel={};draw()};$('o').onchange=e=>{sel[e.target.dataset.i]=+e.target.value;draw()};
 fetch('precios.json?'+Date.now()).then(r=>r.json()).then(j=>{D=j.productos;$('f').textContent='Precios leídos: '+j.fecha;draw()}).catch(()=>$('f').textContent='Todavía no hay precios guardados. Corré el recolector.');
 </script></body></html>
+
