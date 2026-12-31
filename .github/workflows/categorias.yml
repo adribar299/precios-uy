@@ -54,16 +54,19 @@ jobs:
                   print("ERROR:", e)
                   continue
               links = list(re.finditer(r'href="[^"]*?/product/([^"/]+)/(\d+)"', html))
-              vistos = {}
+              vistos, fotos = {}, {}
               for i, m in enumerate(links):
                   slug, pid = m.groups()
                   fin = next((x.start() for x in links[i + 1:] if x.group(2) != pid), m.end() + 3000)
                   texto = re.sub(r"<[^>]*>", " ", html[m.end():fin]).replace("&#36;", "$").replace("&nbsp;", " ")
                   p = re.search(r"\$\s*([\d.]+(?:,\d+)?)(?:\s*\$\s*([\d.]+(?:,\d+)?))?", texto)
+                  foto = re.search(r'(?:data-)?src="(https://gdu-multimedia[^"]+)"', html[m.end():fin])
+                  if foto:
+                      fotos[pid] = foto.group(1).replace("&amp;", "&")
                   if p and pid not in vistos:
                       vistos[pid] = (float((p.group(2) or p.group(1)).replace(".", "").replace(",", ".")), slug.replace("-", " "))
               for pid, (precio, nombre) in vistos.items():
-                  datos.append({"t": tienda, "c": clave, "id": pid, "n": nombre, "p": precio})
+                  datos.append({"t": tienda, "c": clave, "id": pid, "n": nombre, "p": precio, "f": fotos.get(pid, "")})
               print("Leidos:", len(vistos))
 
           if not datos:
@@ -79,6 +82,7 @@ jobs:
           git add precios.json
           git diff --cached --quiet || git commit -m "Precios del dia"
           git push
+
 
 
 
