@@ -5,19 +5,39 @@ jobs:
   leer:
     runs-on: ubuntu-latest
     steps:
+      - name: Instalar navegador
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
       - name: Leer categorias de Disco
         run: |
           python3 - <<'PY'
-          import re, urllib.request
+          import re
+          from playwright.sync_api import sync_playwright
 
           BASE = "https://www.disco.com.uy/products/category/"
           CATEGORIAS = ["leches/141613", "detergentes-lavavajillas/121013", "lavandinas/121015"]
 
+          navegador = sync_playwright().start().chromium.launch()
+          pagina = navegador.new_page()
+
           for cat in CATEGORIAS:
               print("=====", cat, "=====")
               try:
-                  req = urllib.request.Request(BASE + cat, headers={"User-Agent": "Mozilla/5.0 (prueba de precios)"})
-                  html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+                  pagina.goto(BASE + cat, timeout=60000)
+                  pagina.wait_for_selector('a[href*="/product/"]', timeout=30000)
+                  antes, quietos = 0, 0
+                  for paso in range(60):
+                      pagina.mouse.wheel(0, 4000)
+                      pagina.wait_for_timeout(1500)
+                      ahora = pagina.locator('a[href*="/product/"]').count()
+                      quietos = quietos + 1 if ahora == antes else 0
+                      antes = ahora
+                      if quietos >= 4:
+                          break
+                  html = pagina.content()
+                  anuncia = re.search(r"([\d.]+)\s*(?:<[^>]*>\s*)*productos", html)
+                  print("La pagina anuncia:", anuncia.group(1) if anuncia else "?")
               except Exception as e:
                   print("ERROR:", e)
                   continue
@@ -34,3 +54,4 @@ jobs:
                   print("$", precio, "|", nombre)
               print("Leidos:", len(vistos))
           PY
+
