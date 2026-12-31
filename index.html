@@ -1,10 +1,13 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mi lista</title><style>
-:root{color-scheme:light dark}body{font:16px/1.4 system-ui,sans-serif;max-width:520px;margin:auto;padding:16px}
-textarea,select,button{width:100%;box-sizing:border-box;font:inherit;padding:10px;margin:4px 0;border-radius:8px}
-button{background:#0b6b45;color:#fff;border:0;font-weight:700}.c{border:1px solid #8886;border-radius:12px;padding:12px;margin:8px 0}
+:root{color-scheme:light}body{font:16px/1.35 system-ui,sans-serif;background:#fff;color:#1d1d1f;max-width:520px;margin:auto;padding:16px}
+textarea,button.go{width:100%;box-sizing:border-box;font:inherit;padding:12px;margin:4px 0;border-radius:12px;border:1px solid #ddd;background:#fff;color:inherit}
+button.go{background:#0b6b45;color:#fff;border:0;font-weight:700}h3{margin:20px 0 8px;font-size:1rem}small{color:#6b6b70}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}.p{display:block;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid #e6e6e8;border-radius:14px;padding:10px}
+.p img{display:block;width:100%;height:120px;object-fit:contain}.p.on{border:2px solid #0b6b45}.p b{display:block;font-size:1.25rem}.n{display:block;text-transform:capitalize;font-size:.85rem}
+.v{margin-top:8px;background:none;border:0;color:#0b6b45;font:inherit;font-weight:700;padding:8px 0}
 </style></head><body><h1>Mi lista</h1><small id="f">Cargando precios…</small>
-<textarea id="t" rows="5" aria-label="Un producto por renglón"></textarea><button id="go">Comparar</button><div id="o"></div>
+<textarea id="t" rows="5" aria-label="Un producto por renglón"></textarea><button class="go" id="go">Comparar</button><div id="o"></div>
 <script>
 const S={disco:'Disco',devoto:'Devoto',geant:'Géant'};
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
@@ -22,19 +25,25 @@ let v=+m[1].replace(' ','.'),u=m[2];if(u=='kg'||u=='l')return[v,u=='l'?'litro':'
 function buscar(l){const q=norm(l),t=TIPOS.find(t=>t.q.test(q));
 let extra=t?q.replace(t.q,''):q;const w=extra.split(/\s+/).filter(x=>x&&!['de','para','la','el'].includes(x));
 const g={};for(const x of D){const n=norm(x.n);if(t&&(x.c!=t.c||!t.si.test(n)||(t.no&&t.no.test(n))))continue;
-if(!w.every(y=>n.includes(y)))continue;(g[x.id]=g[x.id]||{n:x.n,p:{}}).p[x.t]=x.p}
+if(!w.every(y=>n.includes(y)))continue;const e=g[x.id]=g[x.id]||{n:x.n,p:{},f:''};e.p[x.t]=x.p;e.f=e.f||x.f||''}
 return Object.values(g).map(o=>{o.min=Math.min(...Object.values(o.p));const m=medida(o.n);o.u=m?o.min/m[0]:null;o.um=m?m[1]:'';return o}).sort((a,b)=>(a.u??1e9)-(b.u??1e9)||a.min-b.min)}
 const $=i=>document.getElementById(i),m=v=>'$'+v.toLocaleString('es-UY',{maximumFractionDigits:2});
+let ver={};
+const tienda=c=>Object.keys(c.p).filter(k=>c.p[k]==c.min).map(k=>S[k]).join(', ');
+const card=(c,i,j)=>`<button class="p${j==(sel[i]||0)?' on':''}" data-i="${i}" data-j="${j}">${c.f?`<img loading="lazy" src="${c.f}" alt="">`:''}<span class="n">${c.n}</span><b>${m(c.min)}</b><small>${c.u?m(c.u)+' por '+c.um+' · ':''}${tienda(c)}</small></button>`;
 function draw(){const L=$('t').value.split('\n').filter(x=>x.trim());try{localStorage.lista=$('t').value}catch(e){}
-let h='',total=0;const por={};
-L.forEach((l,i)=>{const r=buscar(l),c=r[sel[i]||0];const d=document.createElement('b');d.textContent=l;h+=`<div class="c">${d.outerHTML}`;
-if(!c){h+='<br>Sin datos todavía.</div>';return}
-const t=Object.keys(c.p).find(k=>c.p[k]==c.min);total+=c.min;(por[t]=por[t]||[]).push(c.n);
-h+=`<select data-i="${i}">${r.map((o,j)=>`<option value="${j}"${j==(sel[i]||0)?' selected':''}>${o.n} · ${m(o.min)}${o.u?' ('+m(o.u)+'/'+o.um+')':''}</option>`).join('')}</select>${Object.keys(S).map(k=>S[k]+': '+(c.p[k]?m(c.p[k]):'sin dato')).join(' · ')}</div>`});
-$('o').innerHTML=(total?`<div class="c"><h2>${m(total)}</h2>${Object.entries(por).map(([k,v])=>`<p><b>${S[k]}:</b> ${v.join(', ')}</p>`).join('')}<small>Si el precio es igual, figura el primer súper. Un envase de cada uno.</small></div>`:'')+h}
+let h='',total=0;
+L.forEach((l,i)=>{const r=buscar(l),c=r[sel[i]||0];const d=document.createElement('h3');d.textContent=l;h+=d.outerHTML;
+if(!c){h+='<small>Sin datos todavía.</small>';return}
+total+=c.min;
+h+='<div class="g">'+(ver[i]?r.slice(0,40).map((o,j)=>card(o,i,j)).join(''):card(c,i,sel[i]||0))+'</div>';
+if(r.length>1)h+=`<button class="v" data-v="${i}">${ver[i]?'Cerrar':'Ver '+Math.min(r.length,40)+' opciones'}</button>`});
+$('o').innerHTML=(total?`<h2>Total: ${m(total)}</h2><small>Un envase de cada uno.</small>`:'')+h}
 try{$('t').value=localStorage.lista||''}catch(e){}
 $('t').value=$('t').value||'Leche entera larga vida\nDetergente\nAgua Jane';
-$('go').onclick=()=>{sel={};draw()};$('o').onchange=e=>{sel[e.target.dataset.i]=+e.target.value;draw()};
+$('go').onclick=()=>{sel={};ver={};draw()};$('o').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.v!=null)ver[d.v]=!ver[d.v];else{sel[d.i]=+d.j;ver[d.i]=false}draw()};
 fetch('precios.json?'+Date.now()).then(r=>r.json()).then(j=>{D=j.productos;$('f').textContent='Precios leídos: '+j.fecha;draw()}).catch(()=>$('f').textContent='Todavía no hay precios guardados. Corré el recolector.');
 </script></body></html>
+
 
