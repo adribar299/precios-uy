@@ -1,0 +1,36 @@
+name: Leer categorias
+on:
+  workflow_dispatch:
+jobs:
+  leer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Leer categorias de Disco
+        run: |
+          python3 - <<'PY'
+          import re, urllib.request
+
+          BASE = "https://www.disco.com.uy/products/category/"
+          CATEGORIAS = ["leches/141613", "detergentes-lavavajillas/121013", "lavandinas/121015"]
+
+          for cat in CATEGORIAS:
+              print("=====", cat, "=====")
+              try:
+                  req = urllib.request.Request(BASE + cat, headers={"User-Agent": "Mozilla/5.0 (prueba de precios)"})
+                  html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+              except Exception as e:
+                  print("ERROR:", e)
+                  continue
+              links = list(re.finditer(r'href="[^"]*?/product/([^"/]+)/(\d+)"', html))
+              vistos = {}
+              for i, m in enumerate(links):
+                  slug, pid = m.groups()
+                  fin = next((x.start() for x in links[i + 1:] if x.group(2) != pid), m.end() + 3000)
+                  texto = re.sub(r"<[^>]*>", " ", html[m.end():fin]).replace("&#36;", "$").replace("&nbsp;", " ")
+                  p = re.search(r"\$\s*([\d.]+(?:,\d+)?)", texto)
+                  if p and pid not in vistos:
+                      vistos[pid] = (float(p.group(1).replace(".", "").replace(",", ".")), slug.replace("-", " "))
+              for precio, nombre in sorted(vistos.values()):
+                  print("$", precio, "|", nombre)
+              print("Leidos:", len(vistos))
+          PY
