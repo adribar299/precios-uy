@@ -21,19 +21,25 @@ jobs:
           from playwright.sync_api import sync_playwright
 
           TIENDAS = ["disco", "devoto", "geant"]
-          CATEGORIAS = ["leches/141613", "detergentes-lavavajillas/121013", "lavandinas/121015"]
+          K = "productos/keyword/"
+          CATEGORIAS = [("leches", "products/category/leches/141613"),
+              ("detergentes-lavavajillas", "products/category/detergentes-lavavajillas/121013"),
+              ("lavandinas", "products/category/lavandinas/121015")]
+          for b in ["harina", "azucar", "aceite", "arroz", "refresco", "pan", "jabon lavarropas", "salsa",
+                    "papel higienico", "fideos", "manteca", "hamburguesa"]:
+              CATEGORIAS.append((b, K + b.replace(" ", "%20")))
 
           navegador = sync_playwright().start().chromium.launch()
           pagina = navegador.new_page()
 
           datos = []
-          for tienda, cat in [(t, c) for t in TIENDAS for c in CATEGORIAS]:
-              print("=====", tienda, cat, "=====")
+          for tienda, (clave, ruta) in [(t, c) for t in TIENDAS for c in CATEGORIAS]:
+              print("=====", tienda, clave, "=====")
               try:
-                  pagina.goto("https://www." + tienda + ".com.uy/products/category/" + cat, timeout=60000)
+                  pagina.goto("https://www." + tienda + ".com.uy/" + ruta, timeout=60000)
                   pagina.wait_for_selector('a[href*="/product/"]', timeout=30000)
                   antes, quietos = 0, 0
-                  for paso in range(60):
+                  for paso in range(120):
                       pagina.mouse.wheel(0, 4000)
                       pagina.wait_for_timeout(1500)
                       ahora = pagina.locator('a[href*="/product/"]').count()
@@ -53,11 +59,11 @@ jobs:
                   slug, pid = m.groups()
                   fin = next((x.start() for x in links[i + 1:] if x.group(2) != pid), m.end() + 3000)
                   texto = re.sub(r"<[^>]*>", " ", html[m.end():fin]).replace("&#36;", "$").replace("&nbsp;", " ")
-                  p = re.search(r"\$\s*([\d.]+(?:,\d+)?)", texto)
+                  p = re.search(r"\$\s*([\d.]+(?:,\d+)?)(?:\s*\$\s*([\d.]+(?:,\d+)?))?", texto)
                   if p and pid not in vistos:
-                      vistos[pid] = (float(p.group(1).replace(".", "").replace(",", ".")), slug.replace("-", " "))
+                      vistos[pid] = (float((p.group(2) or p.group(1)).replace(".", "").replace(",", ".")), slug.replace("-", " "))
               for pid, (precio, nombre) in vistos.items():
-                  datos.append({"t": tienda, "c": cat.split("/")[0], "id": pid, "n": nombre, "p": precio})
+                  datos.append({"t": tienda, "c": clave, "id": pid, "n": nombre, "p": precio})
               print("Leidos:", len(vistos))
 
           if not datos:
@@ -73,5 +79,6 @@ jobs:
           git add precios.json
           git diff --cached --quiet || git commit -m "Precios del dia"
           git push
+
 
 
