@@ -1,30 +1,36 @@
 name: Leer categorias
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "0 9 * * *"
+permissions:
+  contents: write
 jobs:
   leer:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Instalar navegador
         run: |
           pip install playwright
           playwright install --with-deps chromium
-      - name: Leer categorias de Disco
+      - name: Leer categorias
         run: |
           python3 - <<'PY'
-          import re
+          import datetime, json, re
           from playwright.sync_api import sync_playwright
 
-          BASE = "https://www.disco.com.uy/products/category/"
+          TIENDAS = ["disco", "devoto", "geant"]
           CATEGORIAS = ["leches/141613", "detergentes-lavavajillas/121013", "lavandinas/121015"]
 
           navegador = sync_playwright().start().chromium.launch()
           pagina = navegador.new_page()
 
-          for cat in CATEGORIAS:
-              print("=====", cat, "=====")
+          datos = []
+          for tienda, cat in [(t, c) for t in TIENDAS for c in CATEGORIAS]:
+              print("=====", tienda, cat, "=====")
               try:
-                  pagina.goto(BASE + cat, timeout=60000)
+                  pagina.goto("https://www." + tienda + ".com.uy/products/category/" + cat, timeout=60000)
                   pagina.wait_for_selector('a[href*="/product/"]', timeout=30000)
                   antes, quietos = 0, 0
                   for paso in range(60):
@@ -50,8 +56,22 @@ jobs:
                   p = re.search(r"\$\s*([\d.]+(?:,\d+)?)", texto)
                   if p and pid not in vistos:
                       vistos[pid] = (float(p.group(1).replace(".", "").replace(",", ".")), slug.replace("-", " "))
-              for precio, nombre in sorted(vistos.values()):
-                  print("$", precio, "|", nombre)
+              for pid, (precio, nombre) in vistos.items():
+                  datos.append({"t": tienda, "c": cat.split("/")[0], "id": pid, "n": nombre, "p": precio})
               print("Leidos:", len(vistos))
+
+          if not datos:
+              raise SystemExit("No se leyo nada: se mantienen los datos anteriores")
+          hoy = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3)))
+          with open("precios.json", "w") as f:
+              json.dump({"fecha": hoy.strftime("%d/%m/%Y %H:%M"), "productos": datos}, f)
           PY
+      - name: Guardar precios
+        run: |
+          git config user.name "recolector"
+          git config user.email "actions@users.noreply.github.com"
+          git add precios.json
+          git diff --cached --quiet || git commit -m "Precios del dia"
+          git push
+
 
