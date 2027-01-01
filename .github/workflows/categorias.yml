@@ -17,7 +17,7 @@ jobs:
       - name: Leer categorias
         run: |
           python3 - <<'PY'
-          import datetime, json, re
+          import collections, datetime, json, re
           from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
           from playwright.sync_api import sync_playwright
 
@@ -37,6 +37,8 @@ jobs:
           datos = []
           for tienda, (clave, ruta) in [(t, c) for t in TIENDAS for c in CATEGORIAS]:
               print("=====", tienda, clave, "=====")
+              pagina.close()
+              pagina = navegador.new_page()
               try:
                   pagina.goto("https://www." + tienda + ".com.uy/" + ruta, timeout=90000, wait_until="domcontentloaded")
                   pagina.wait_for_selector('a[href*="/product/"]', timeout=30000)
@@ -68,14 +70,21 @@ jobs:
                   slug, pid = m.groups()
                   fin = next((x.start() for x in links[i + 1:] if x.group(2) != pid), m.end() + 3000)
                   texto = re.sub(r"<[^>]*>", " ", html[m.end():fin]).replace("&#36;", "$").replace("&nbsp;", " ")
-                  p = re.search(r"\$\s*([\d.]+(?:,\d+)?)(?:\s*\$\s*([\d.]+(?:,\d+)?))?", texto)
-                  foto = re.search(r'(?:data-)?src="(https://gdu-multimedia[^"]+)"', html[m.end():fin])
-                  if foto:
-                      fotos[pid] = foto.group(1).replace("&amp;", "&")
+                  N = r"\$\s*([\d.]+(?:,\d+)?)"
+                  num = lambda t: float(t.replace(".", "").replace(",", "."))
+                  p = re.search(N + r"(?:\s*" + N + r")?(\s*/\s*(?:kg|Kg|KG))?", texto)
+                  precio_kg = None
+                  if p:
+                      valor = num(p.group(2) or p.group(1))
+                      if p.group(3):
+                          precio_kg = valor
+                          envase = re.match(r"\s*" + N + r"(?:\s*" + N + r")?", texto[p.end():])
+                          if envase:
+                              valor = num(envase.group(2) or envase.group(1))
                   if p and pid not in vistos:
-                      vistos[pid] = (float((p.group(2) or p.group(1)).replace(".", "").replace(",", ".")), slug.replace("-", " "))
-              for pid, (precio, nombre) in vistos.items():
-                  datos.append({"t": tienda, "c": clave, "id": pid, "n": nombre, "p": precio, "f": fotos.get(pid, "")})
+                      vistos[pid] = (valor, slug.replace("-", " "), precio_kg)
+              for pid, (precio, nombre, precio_kg) in vistos.items():
+                  datos.append({"t": tienda, "c": clave, "id": pid, "n": nombre, "p": precio, "k": precio_kg, "f": fotos.get(pid, "")})
               print("Leidos:", len(vistos))
 
           JS = r"""() => [...document.querySelectorAll('a[href$="/p"]')].map(a => {
@@ -117,9 +126,14 @@ jobs:
               datos.extend(vistos.values())
               print("La pagina anuncia:", total, "| Leidos:", len(vistos))
 
+          listos = set()
           for tienda, url in OTRAS.items():
-              for clave, _ in CATEGORIAS:
-                  print("=====", tienda, clave, "=====")
+              for clave, intento in [(c, i) for c, _ in CATEGORIAS for i in (1, 2)]:
+                  if (tienda, clave) in listos:
+                      continue
+                  print("=====", tienda, clave, "intento", intento, "=====")
+                  pagina.close()
+                  pagina = navegador.new_page()
                   vistos = {}
                   try:
                       q = TERMINOS.get(clave, clave).replace(" ", "%20")
@@ -127,12 +141,10 @@ jobs:
                           antes = len(vistos)
                           pagina.goto(url.format(q, p=numero), timeout=90000, wait_until="domcontentloaded")
                           try:
-                              pagina.wait_for_selector('a[href$="/p"]', timeout=20000)
-                          except Exception:
-                              if numero > 1:
-                                  break
-                              pagina.reload(timeout=90000, wait_until="domcontentloaded")
                               pagina.wait_for_selector('a[href$="/p"]', timeout=30000)
+                              pagina.wait_for_timeout(4000 if numero == 1 else 500)
+                          except Exception:
+                              break
                           for bajada in range(4):
                               pagina.mouse.wheel(0, 3000)
                               pagina.wait_for_timeout(700)
@@ -147,11 +159,24 @@ jobs:
                               break
                   except Exception as e:
                       print("ERROR:", str(e)[:200])
+                  if vistos:
+                      listos.add((tienda, clave))
                   datos.extend(vistos.values())
                   print("Leidos:", len(vistos))
 
           if not datos:
               raise SystemExit("No se leyo nada: se mantienen los datos anteriores")
+          try:
+              with open("precios.json") as f:
+                  previos = json.load(f)["productos"]
+          except Exception:
+              previos = []
+          nuevos = collections.Counter((x["t"], x["c"]) for x in datos)
+          antes = collections.Counter((x["t"], x["c"]) for x in previos)
+          flojos = {k for k in antes if nuevos[k] < antes[k] * 0.5}
+          datos = [x for x in datos if (x["t"], x["c"]) not in flojos]
+          datos += [x for x in previos if (x["t"], x["c"]) in flojos]
+          print("Se conservan datos anteriores en:", sorted(flojos))
           hoy = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3)))
           with open("precios.json", "w") as f:
               json.dump({"fecha": hoy.strftime("%d/%m/%Y %H:%M"), "productos": datos}, f)
@@ -163,3 +188,4 @@ jobs:
           git add precios.json
           git diff --cached --quiet || git commit -m "Precios del dia"
           git push
+
