@@ -12,22 +12,24 @@ jobs:
         run: |
           python3 - <<'PY'
           from playwright.sync_api import sync_playwright
+          JS = """() => {
+              const vistos = {};
+              for (const a of document.querySelectorAll('a[href*="/product/"]')) {
+                  const img = a.querySelector('img');
+                  const id = a.href.split('/').pop();
+                  if (img && !vistos[id]) vistos[id] = a.href.split('/').slice(-2)[0] + ' | src=' + (img.getAttribute('src') || '').slice(0, 160) + ' | data-src=' + (img.getAttribute('data-src') || '').slice(0, 160);
+              }
+              return Object.values(vistos).slice(0, 10);
+          }"""
           with sync_playwright() as p:
               pagina = p.chromium.launch().new_page()
-              pedidos = []
-              pagina.on("request", lambda r: pedidos.append(r.url[:400]) if r.resource_type in ("fetch", "xhr") and "tata" in r.url else None)
-              for url in ["https://www.tata.com.uy/s/?q=leche", "https://www.tata.com.uy/s/?q=leche&page=1"]:
-                  pagina.goto(url, timeout=90000, wait_until="domcontentloaded")
-                  pagina.wait_for_timeout(5000)
-                  for i in range(6):
-                      pagina.mouse.wheel(0, 3000)
-                      pagina.wait_for_timeout(800)
-                  print("=====", url)
-                  print("Direccion final:", pagina.url)
-                  print("Productos:", pagina.eval_on_selector_all('a[href$="/p"]', "l => [...new Set(l.map(a => a.getAttribute('href')))].slice(0, 3).concat([new Set(l.map(a => a.getAttribute('href'))).size])"))
-                  print("Botones:", pagina.eval_on_selector_all("button, a", "l => [...new Set(l.map(e => (e.innerText.trim() + ' -> ' + (e.getAttribute('href') || e.getAttribute('data-testid') || ''))).filter(t => /m[aá]s|siguiente|page|load|^[0-9]+ ->/i.test(t)))].slice(0, 15)"))
-              print("Pedidos:")
-              for u in [u for u in dict.fromkeys(pedidos) if "graphql" in u or "search" in u][:8]:
-                  print(u)
+              pagina.goto("https://www.disco.com.uy/productos/keyword/queso%20cheddar", timeout=90000, wait_until="domcontentloaded")
+              pagina.wait_for_selector('a[href*="/product/"]', timeout=30000)
+              for i in range(5):
+                  pagina.mouse.wheel(0, 2000)
+                  pagina.wait_for_timeout(1500)
+              for f in pagina.evaluate(JS):
+                  print(f)
           PY
+
 
