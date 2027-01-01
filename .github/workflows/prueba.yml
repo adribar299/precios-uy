@@ -1,0 +1,36 @@
+name: Prueba Tata y El Dorado
+on:
+  workflow_dispatch:
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Probar lectura
+        run: |
+          python3 - <<'PY'
+          from playwright.sync_api import sync_playwright
+          JS = """() => [...document.querySelectorAll('a[href$="/p"]')].map(a => {
+              let e = a;
+              for (let i = 0; i < 6 && e.parentElement && !e.innerText.includes('$'); i++) e = e.parentElement;
+              return a.getAttribute('href') + ' | ' + e.innerText.replace(/\\s+/g, ' ').slice(0, 120);
+          })"""
+          with sync_playwright() as p:
+              pagina = p.chromium.launch().new_page()
+              for url in ["https://www.tata.com.uy/s/?q=leche",
+                          "https://www.eldorado.com.uy/frescos/lacteos/leches"]:
+                  print("=====", url)
+                  try:
+                      pagina.goto(url, timeout=60000)
+                      pagina.wait_for_timeout(8000)
+                      filas = list(dict.fromkeys(pagina.evaluate(JS)))
+                      print("Titulo:", pagina.title(), "| enlaces:", len(filas))
+                      for f in filas[:10]:
+                          print(f)
+                      if not filas:
+                          print(pagina.inner_text("body")[:600])
+                  except Exception as e:
+                      print("ERROR:", e)
+          PY
