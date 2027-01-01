@@ -58,6 +58,20 @@ jobs:
                       distintos = pagina.eval_on_selector_all('a[href*="/product/"]', "l => new Set(l.map(a => a.href.split('/').pop())).size")
                       if quietos >= (4 if distintos >= total * 0.9 else 12):
                           break
+                  # pasada lenta para que aparezcan las fotos
+                  en_vivo, previo, trabado = {}, -1, 0
+                  pagina.evaluate("window.scrollTo(0, 0)")
+                  for paso in range(400):
+                      en_vivo.update(pagina.evaluate("""() => Object.fromEntries(
+                          [...document.querySelectorAll('a[href*="/product/"] img[src*="gdu-multimedia"]')]
+                          .map(i => [i.closest('a').href.split('/').pop(), i.src]))"""))
+                      pagina.mouse.wheel(0, 1000)
+                      pagina.wait_for_timeout(250)
+                      actual = pagina.evaluate("window.scrollY")
+                      trabado = trabado + 1 if actual == previo else 0
+                      previo = actual
+                      if trabado >= 4:
+                          break
                   html = pagina.content()
                   anuncia = re.search(r"([\d.]+)\s*(?:<[^>]*>\s*)*productos", html)
                   print("La pagina anuncia:", anuncia.group(1) if anuncia else "?")
@@ -83,9 +97,10 @@ jobs:
                               valor = num(envase.group(2) or envase.group(1))
                   if p and pid not in vistos:
                       vistos[pid] = (valor, slug.replace("-", " "), precio_kg)
+              fotos.update(en_vivo)
               for pid, (precio, nombre, precio_kg) in vistos.items():
                   datos.append({"t": tienda, "c": clave, "id": pid, "n": nombre, "p": precio, "k": precio_kg, "f": fotos.get(pid, "")})
-              print("Leidos:", len(vistos))
+              print("Leidos:", len(vistos), "| con foto:", len(set(vistos) & set(fotos)))
 
           JS = r"""() => [...document.querySelectorAll('a[href$="/p"]')].map(a => {
               let e = a;
