@@ -70,6 +70,49 @@ jobs:
                   datos.append({"t": tienda, "c": clave, "id": pid, "n": nombre, "p": precio, "f": fotos.get(pid, "")})
               print("Leidos:", len(vistos))
 
+          JS = r"""() => [...document.querySelectorAll('a[href$="/p"]')].map(a => {
+              let e = a;
+              for (let i = 0; i < 6 && e.parentElement && !e.innerText.includes('$'); i++) e = e.parentElement;
+              const im = e.querySelector('img');
+              return [a.getAttribute('href'), e.innerText.replace(/\s+/g, ' '), im ? (im.currentSrc || im.src) : ''];
+          })"""
+          TERMINOS = {"leches": "leche", "detergentes-lavavajillas": "detergente", "lavandinas": "lavandina"}
+          OTRAS = {"tata": "https://www.tata.com.uy/s/?q={}",
+                   "eldorado": "https://www.eldorado.com.uy/{0}?_q={0}&map=ft"}
+          for tienda, url in OTRAS.items():
+              for clave, _ in CATEGORIAS:
+                  print("=====", tienda, clave, "=====")
+                  vistos = {}
+                  try:
+                      q = TERMINOS.get(clave, clave).replace(" ", "%20")
+                      pagina.goto(url.format(q), timeout=60000)
+                      pagina.wait_for_selector('a[href$="/p"]', timeout=30000)
+                      quietos = 0
+                      for paso in range(60):
+                          antes = len(vistos)
+                          for href, texto, foto in pagina.evaluate(JS):
+                              precios = re.findall(r"\$\s*([\d.]+(?:,\d+)?)", texto)[:2]
+                              if precios:
+                                  slug = re.sub(r"(-\d{3,})+$", "", href.strip("/").split("/")[-2])
+                                  vistos[href] = {"t": tienda, "c": clave, "id": tienda + href, "n": slug.replace("-", " "),
+                                                  "p": min(float(x.replace(".", "").replace(",", ".")) for x in precios),
+                                                  "f": foto if foto.startswith("http") else ""}
+                          boton = pagina.get_by_text(re.compile(r"^\s*(mostrar|ver|cargar) m[aá]s( productos)?\s*$", re.I))
+                          if boton.count():
+                              try:
+                                  boton.last.click(timeout=3000)
+                              except Exception:
+                                  pass
+                          pagina.mouse.wheel(0, 4000)
+                          pagina.wait_for_timeout(1500)
+                          quietos = quietos + 1 if len(vistos) == antes else 0
+                          if quietos >= 4:
+                              break
+                  except Exception as e:
+                      print("ERROR:", str(e)[:200])
+                  datos.extend(vistos.values())
+                  print("Leidos:", len(vistos))
+
           if not datos:
               raise SystemExit("No se leyo nada: se mantienen los datos anteriores")
           hoy = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3)))
@@ -83,3 +126,4 @@ jobs:
           git add precios.json
           git diff --cached --quiet || git commit -m "Precios del dia"
           git push
+
