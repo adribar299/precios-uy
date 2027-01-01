@@ -18,6 +18,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import datetime, json, re
+          from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
           from playwright.sync_api import sync_playwright
 
           TIENDAS = ["disco", "devoto", "geant"]
@@ -84,8 +85,38 @@ jobs:
               return [a.getAttribute('href'), e.innerText.replace(/\s+/g, ' '), im ? (im.currentSrc || im.src) : ''];
           })"""
           TERMINOS = {"leches": "leche", "detergentes-lavavajillas": "detergente", "lavandinas": "lavandina"}
-          OTRAS = {"tata": "https://www.tata.com.uy/s/?q={}&page={p}",
-                   "eldorado": "https://www.eldorado.com.uy/{0}?_q={0}&map=ft&page={p}"}
+          OTRAS = {"eldorado": "https://www.eldorado.com.uy/{0}?_q={0}&map=ft&page={p}"}
+          for clave, _ in CATEGORIAS:
+              print("===== tata", clave, "=====")
+              q = TERMINOS.get(clave, clave).replace(" ", "%20")
+              vistos, total = {}, 0
+              try:
+                  with pagina.expect_request(lambda r: "operationName=ProductsQuery" in r.url, timeout=60000) as pedido:
+                      pagina.goto("https://www.tata.com.uy/s/?q=" + q, timeout=90000, wait_until="domcontentloaded")
+                  partes = urlsplit(pedido.value.url)
+                  consulta = dict(parse_qsl(partes.query))
+                  variables = json.loads(consulta["variables"])
+                  for desde in range(0, 1800, 18):
+                      variables.update(first=18, after=str(desde))
+                      consulta["variables"] = json.dumps(variables, separators=(",", ":"))
+                      r = pagina.request.get(urlunsplit(partes._replace(query=urlencode(consulta))), timeout=60000)
+                      productos = r.json()["data"]["search"]["products"]
+                      total = productos["pageInfo"]["totalCount"]
+                      for borde in productos["edges"]:
+                          n = borde["node"]
+                          precio = n["offers"].get("lowPrice") or n["offers"]["offers"][0]["price"]
+                          fotos = n.get("image") or [{}]
+                          nombre = re.sub(r"(\d)[.,](\d)", r"\1 \2", n["name"].lower())
+                          vistos[n["slug"]] = {"t": "tata", "c": clave, "id": "tata" + n["slug"], "n": nombre,
+                                               "p": float(precio), "f": fotos[0].get("url", "")}
+                      if not productos["edges"] or desde + 18 >= total:
+                          break
+                      pagina.wait_for_timeout(300)
+              except Exception as e:
+                  print("ERROR:", str(e)[:200])
+              datos.extend(vistos.values())
+              print("La pagina anuncia:", total, "| Leidos:", len(vistos))
+
           for tienda, url in OTRAS.items():
               for clave, _ in CATEGORIAS:
                   print("=====", tienda, clave, "=====")
@@ -98,7 +129,10 @@ jobs:
                           try:
                               pagina.wait_for_selector('a[href$="/p"]', timeout=20000)
                           except Exception:
-                              break
+                              if numero > 1:
+                                  break
+                              pagina.reload(timeout=90000, wait_until="domcontentloaded")
+                              pagina.wait_for_selector('a[href$="/p"]', timeout=30000)
                           for bajada in range(4):
                               pagina.mouse.wheel(0, 3000)
                               pagina.wait_for_timeout(700)
