@@ -15,7 +15,7 @@ const TIPOS=[
 {q:/(jabon (para |de )?)?lavarropas?/,c:'jabon lavarropas',si:/jabon|detergente/,no:/maquina lavavajilla|limpia ?lavarropas|pastilla lava maquina/},
 {q:/papel higienico/,c:'papel higienico',si:/^papel higienico/},
 {q:/refrescos?/,c:'refresco',si:/./},
-...['harina','azucar','aceite','arroz','pan','salsa','fideos','manteca','hamburguesa'].map(k=>{const r=k.replace(/s$/,'');return{q:new RegExp('^'+r+'(e?s)?\\b'),c:k,si:new RegExp('^'+r+'(e?s)?\\b')}}),
+...['harina','azucar','aceite','arroz','pan','salsa','fideos','manteca','hamburguesa','helado','jamon','queso','mortadela','salame','agua mineral','jugo','cerveza','vino'].map(k=>{const r=k.replace(/s$/,'');return{q:new RegExp('^'+r+'(e?s)?\\b'),c:k,si:new RegExp('^'+r+'(e?s)?\\b')}}),
 {q:/lavandina|agua ?jane/,c:'lavandinas',si:/lavandina|agua jane/,no:/pack/},
 {q:/detergente|lavavajilla|jabon (de |para )?(fregar|vajilla|platos)/,c:'detergentes-lavavajillas',si:/deter/,no:/pack|maquina|pastilla|tableta|capsula|abrillantador|limpia ?maquina|inodoro|desengrasante|suavizante|diluir|^sal /},
 {q:/^leche/,c:'leches',si:/^leche/,no:/chocolatada|polvo|condensada|fermentada|frutilla|cabra|pack/}];
@@ -45,5 +45,3 @@ $('go').onclick=()=>{sel={};ver={};draw()};$('o').onclick=e=>{const b=e.target.c
 if(d.v!=null)ver[d.v]=!ver[d.v];else{sel[d.i]=+d.j;ver[d.i]=false}draw()};
 fetch('precios.json?'+Date.now()).then(r=>r.json()).then(j=>{D=j.productos;$('f').textContent='Precios leídos: '+j.fecha;draw()}).catch(()=>$('f').textContent='Todavía no hay precios guardados. Corré el recolector.');
 </script></body></html>
-
-
