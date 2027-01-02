@@ -15,11 +15,11 @@ jobs:
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
               navegador = p.chromium.launch()
-              for numero in range(1, 61):
+              for numero in [n for n in range(1, 151) if n not in (10, 11, 12, 15, 20, 21, 23, 30, 32, 40, 41, 42)]:
                   pagina = navegador.new_page()
                   try:
                       pagina.goto("https://www.disco.com.uy/products/category/%d" % numero, timeout=45000, wait_until="domcontentloaded")
-                      pagina.wait_for_selector('a[href*="/product/"]', timeout=8000)
+                      pagina.wait_for_selector('a[href*="/product/"]', timeout=20000)
                       html = pagina.content()
                       total = re.search(r"([\d.]+)\s*(?:<[^>]*>\s*)*productos", html)
                       print(numero, "|", pagina.title(), "|", total.group(1) if total else "?", "|", pagina.url)
@@ -27,6 +27,7 @@ jobs:
                       pass
                   pagina.close()
           PY
+
 
 
 
