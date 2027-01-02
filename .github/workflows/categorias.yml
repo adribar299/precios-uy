@@ -28,7 +28,7 @@ jobs:
               ("lavandinas", "products/category/lavandinas/121015")]
           for b in ["harina", "azucar", "aceite", "arroz", "refresco", "pan", "jabon lavarropas", "salsa",
                     "papel higienico", "fideos", "manteca", "hamburguesa",
-                    "helado", "jamon", "queso", "mortadela", "salame", "agua mineral", "jugo", "cerveza", "vino"]:
+                    "helado", "jamon", "queso", "mortadela", "salame", "agua mineral", "jugo", "cerveza", "vino", "dulce de leche"]:
               CATEGORIAS.append((b, K + b.replace(" ", "%20")))
 
           navegador = sync_playwright().start().chromium.launch()
@@ -127,12 +127,15 @@ jobs:
                       productos = r.json()["data"]["search"]["products"]
                       total = productos["pageInfo"]["totalCount"]
                       for borde in productos["edges"]:
-                          n = borde["node"]
-                          precio = n["offers"].get("lowPrice") or n["offers"]["offers"][0]["price"]
-                          fotos = n.get("image") or [{}]
-                          nombre = re.sub(r"(\d)[.,](\d)", r"\1 \2", n["name"].lower())
-                          vistos[n["slug"]] = {"t": "tata", "c": clave, "id": "tata" + n["slug"], "n": nombre,
-                                               "p": float(precio), "f": fotos[0].get("url", "")}
+                          try:
+                              n = borde["node"]
+                              precio = n["offers"].get("lowPrice") or n["offers"]["offers"][0]["price"]
+                              fotos = n.get("image") or [{}]
+                              nombre = re.sub(r"(\d)[.,](\d)", r"\1 \2", n["name"].lower())
+                              vistos[n["slug"]] = {"t": "tata", "c": clave, "id": "tata" + n["slug"], "n": nombre,
+                                                   "p": float(precio), "f": fotos[0].get("url", "")}
+                          except (KeyError, IndexError, TypeError, ValueError):
+                              continue  # producto con datos incompletos
                       if not productos["edges"] or desde + 18 >= total:
                           break
                       pagina.wait_for_timeout(300)
@@ -203,4 +206,3 @@ jobs:
           git add precios.json
           git diff --cached --quiet || git commit -m "Precios del dia"
           git push
-
