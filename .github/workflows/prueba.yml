@@ -11,25 +11,22 @@ jobs:
       - name: Probar lectura
         run: |
           python3 - <<'PY'
+          import re
           from playwright.sync_api import sync_playwright
-          JS = """() => {
-              const vistos = {};
-              for (const a of document.querySelectorAll('a[href*="/product/"]')) {
-                  const img = a.querySelector('img');
-                  const id = a.href.split('/').pop();
-                  if (img && !vistos[id]) vistos[id] = a.href.split('/').slice(-2)[0] + ' | src=' + (img.getAttribute('src') || '').slice(0, 160) + ' | data-src=' + (img.getAttribute('data-src') || '').slice(0, 160);
-              }
-              return Object.values(vistos).slice(0, 10);
-          }"""
           with sync_playwright() as p:
-              pagina = p.chromium.launch().new_page()
-              pagina.goto("https://www.disco.com.uy/productos/keyword/queso%20cheddar", timeout=90000, wait_until="domcontentloaded")
-              pagina.wait_for_selector('a[href*="/product/"]', timeout=30000)
-              for i in range(5):
-                  pagina.mouse.wheel(0, 2000)
-                  pagina.wait_for_timeout(1500)
-              for f in pagina.evaluate(JS):
-                  print(f)
+              navegador = p.chromium.launch()
+              for numero in range(1, 61):
+                  pagina = navegador.new_page()
+                  try:
+                      pagina.goto("https://www.disco.com.uy/products/category/%d" % numero, timeout=45000, wait_until="domcontentloaded")
+                      pagina.wait_for_selector('a[href*="/product/"]', timeout=8000)
+                      html = pagina.content()
+                      total = re.search(r"([\d.]+)\s*(?:<[^>]*>\s*)*productos", html)
+                      print(numero, "|", pagina.title(), "|", total.group(1) if total else "?", "|", pagina.url)
+                  except Exception:
+                      pass
+                  pagina.close()
           PY
+
 
 
