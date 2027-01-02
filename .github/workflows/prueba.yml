@@ -11,23 +11,30 @@ jobs:
       - name: Probar lectura
         run: |
           python3 - <<'PY'
-          import re
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
-              navegador = p.chromium.launch()
-              for numero in [n for n in range(1, 151) if n not in (10, 11, 12, 15, 20, 21, 23, 30, 32, 40, 41, 42)]:
-                  pagina = navegador.new_page()
-                  try:
-                      pagina.goto("https://www.disco.com.uy/products/category/%d" % numero, timeout=45000, wait_until="domcontentloaded")
-                      pagina.wait_for_selector('a[href*="/product/"]', timeout=20000)
-                      html = pagina.content()
-                      total = re.search(r"([\d.]+)\s*(?:<[^>]*>\s*)*productos", html)
-                      print(numero, "|", pagina.title(), "|", total.group(1) if total else "?", "|", pagina.url)
-                  except Exception:
-                      pass
-                  pagina.close()
+              pagina = p.chromium.launch().new_page()
+              vistos = []
+              def mirar(r):
+                  q = r.request
+                  if q.resource_type in ("fetch", "xhr"):
+                      try:
+                          texto = r.text()
+                      except Exception:
+                          return
+                      if "price" in texto.lower() and len(texto) > 2000:
+                          vistos.append((q.method, q.url[:600], (q.post_data or "")[:600], texto[:700]))
+              pagina.on("response", mirar)
+              pagina.goto("https://www.disco.com.uy/products/category/43", timeout=90000, wait_until="domcontentloaded")
+              for i in range(12):
+                  pagina.mouse.wheel(0, 5000)
+                  pagina.wait_for_timeout(1500)
+              print("Pedidos con precios:", len(vistos))
+              for metodo, url, cuerpo, muestra in vistos[-3:]:
+                  print("---", metodo, url)
+                  print("ENVIA:", cuerpo)
+                  print("RECIBE:", muestra)
           PY
-
 
 
 
