@@ -8,6 +8,13 @@ permissions:
 jobs:
   leer:
     runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        tienda: [disco, devoto, geant, tata, eldorado]
+    env:
+      TIENDA: ${{ matrix.tienda }}
     steps:
       - uses: actions/checkout@v4
       - name: Instalar navegador
@@ -17,25 +24,31 @@ jobs:
       - name: Leer categorias
         run: |
           python3 - <<'PY'
-          import collections, datetime, json, re
+          import collections, datetime, json, os, re
           from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
           from playwright.sync_api import sync_playwright
 
-          TIENDAS = ["disco", "devoto", "geant"]
+          TIENDA = os.environ["TIENDA"]
+          TIENDAS = [t for t in ["disco", "devoto", "geant"] if t == TIENDA]
           K = "productos/keyword/"
           CATEGORIAS = [("leches", "products/category/leches/141613"),
               ("detergentes-lavavajillas", "products/category/detergentes-lavavajillas/121013"),
               ("lavandinas", "products/category/lavandinas/121015")]
           for b in ["harina", "azucar", "aceite", "arroz", "refresco", "pan", "jabon lavarropas", "salsa",
                     "papel higienico", "fideos", "manteca", "hamburguesa",
-                    "helado", "jamon", "queso", "mortadela", "salame", "agua mineral", "jugo", "cerveza", "vino", "dulce de leche"]:
+                    "helado", "jamon", "queso", "mortadela", "salame", "agua mineral", "jugo", "cerveza", "vino", "dulce de leche", "alfajor",
+                    "algodon", "curitas", "cepillo dental", "pasta dental", "enjuague bucal", "hilo dental", "interdental",
+                    "labial", "maquillaje", "delineador", "corta uñas", "pinza", "alcohol", "shampoo", "peine", "cepillo",
+                    "balde", "trapo de piso", "papelera", "lampazo", "broches", "cuerda", "rejilla", "fregon", "esponja"]:
               CATEGORIAS.append((b, K + b.replace(" ", "%20")))
 
           navegador = sync_playwright().start().chromium.launch()
           pagina = navegador.new_page()
 
+          DEPARTAMENTOS = [(n, "products/category/%d" % i) for n, i in
+                           [("juguetes", 43), ("electrodomesticos", 22), ("hogar", 31), ("frescos", 14)]]
           datos = []
-          for tienda, (clave, ruta) in [(t, c) for t in TIENDAS for c in CATEGORIAS]:
+          for tienda, (clave, ruta) in [(t, c) for t in TIENDAS for c in CATEGORIAS + DEPARTAMENTOS]:
               print("=====", tienda, clave, "=====")
               pagina.close()
               pagina = navegador.new_page()
@@ -46,7 +59,7 @@ jobs:
                   pagina.wait_for_timeout(3000)
                   texto_total = re.search(r"([\d.]+)\s*(?:<[^>]*>\s*)*productos", pagina.content())
                   total = int(texto_total.group(1).replace(".", "")) if texto_total else 0
-                  for paso in range(200):
+                  for paso in range(600):
                       if quietos:
                           pagina.mouse.wheel(0, -1500)
                           pagina.wait_for_timeout(300)
@@ -61,7 +74,7 @@ jobs:
                   # pasada lenta para que aparezcan las fotos
                   en_vivo, previo, trabado = {}, -1, 0
                   pagina.evaluate("window.scrollTo(0, 0)")
-                  for paso in range(400):
+                  for paso in range(1500):
                       en_vivo.update(pagina.evaluate("""() => Object.fromEntries(
                           [...document.querySelectorAll('a[href*="/product/"] img[src*="gdu-multimedia"]')]
                           .map(i => [i.closest('a').href.split('/').pop(), i.src]))"""))
@@ -104,13 +117,16 @@ jobs:
 
           JS = r"""() => [...document.querySelectorAll('a[href$="/p"]')].map(a => {
               let e = a;
-              for (let i = 0; i < 6 && e.parentElement && !e.innerText.includes('$'); i++) e = e.parentElement;
+              for (let i = 0; i < 6 && e.parentElement && !e.innerText.includes('$'); i++) {
+                  if (new Set([...e.parentElement.querySelectorAll('a[href$="/p"]')].map(x => x.getAttribute('href'))).size > 1) break;
+                  e = e.parentElement;
+              }
               const im = e.querySelector('img');
               return [a.getAttribute('href'), e.innerText.replace(/\s+/g, ' '), im ? (im.currentSrc || im.src) : ''];
           })"""
           TERMINOS = {"leches": "leche", "detergentes-lavavajillas": "detergente", "lavandinas": "lavandina"}
           OTRAS = {"eldorado": "https://www.eldorado.com.uy/{0}?_q={0}&map=ft&page={p}"}
-          for clave, _ in CATEGORIAS:
+          for clave, _ in (CATEGORIAS if TIENDA == "tata" else []):
               print("===== tata", clave, "=====")
               q = TERMINOS.get(clave, clave).replace(" ", "%20")
               vistos, total = {}, 0
@@ -145,7 +161,7 @@ jobs:
               print("La pagina anuncia:", total, "| Leidos:", len(vistos))
 
           listos = set()
-          for tienda, url in OTRAS.items():
+          for tienda, url in [x for x in OTRAS.items() if x[0] == TIENDA]:
               for clave, intento in [(c, i) for c, _ in CATEGORIAS for i in (1, 2)]:
                   if (tienda, clave) in listos:
                       continue
@@ -182,6 +198,30 @@ jobs:
                   datos.extend(vistos.values())
                   print("Leidos:", len(vistos))
 
+          with open("parte-" + TIENDA + ".json", "w") as f:
+              json.dump(datos, f)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parte-${{ matrix.tienda }}
+          path: parte-*.json
+  unir:
+    needs: leer
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: partes
+      - name: Unir y guardar
+        run: |
+          python3 - <<'PY'
+          import collections, datetime, glob, json
+          datos = []
+          for nombre in glob.glob("partes/*/*.json"):
+              with open(nombre) as f:
+                  datos += json.load(f)
           if not datos:
               raise SystemExit("No se leyo nada: se mantienen los datos anteriores")
           try:
@@ -199,8 +239,6 @@ jobs:
           with open("precios.json", "w") as f:
               json.dump({"fecha": hoy.strftime("%d/%m/%Y %H:%M"), "productos": datos}, f)
           PY
-      - name: Guardar precios
-        run: |
           git config user.name "recolector"
           git config user.email "actions@users.noreply.github.com"
           git add precios.json
