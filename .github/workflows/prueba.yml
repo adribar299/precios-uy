@@ -11,34 +11,21 @@ jobs:
       - name: Probar lectura
         run: |
           python3 - <<'PY'
-          from playwright.sync_api import sync_playwright
-          with sync_playwright() as p:
-              pagina = p.chromium.launch().new_page()
-              vistos = []
-              activo = [False]
-              def mirar(r):
-                  q = r.request
-                  if activo[0] and q.resource_type not in ("image", "font", "stylesheet", "media", "script"):
-                      try:
-                          texto = r.text()
-                      except Exception:
-                          texto = ""
-                      if len(texto) > 1500:
-                          vistos.append((q.method, q.resource_type, q.url[:500], (q.post_data or "")[:500], len(texto), texto[:400].replace("\n", " ")))
-              pagina.on("response", mirar)
-              pagina.goto("https://www.disco.com.uy/products/category/43", timeout=90000, wait_until="domcontentloaded")
-              pagina.wait_for_timeout(6000)
-              contar = lambda: pagina.locator('a[href*="/product/"]').count()
-              print("Enlaces antes:", contar())
-              activo[0] = True
-              for i in range(15):
-                  pagina.mouse.wheel(0, 4000)
-                  pagina.wait_for_timeout(1500)
-              print("Enlaces despues:", contar(), "| Pedidos:", len(vistos))
-              for metodo, tipo, url, cuerpo, largo, muestra in vistos[:6]:
-                  print("---", metodo, tipo, largo, url)
-                  print("ENVIA:", cuerpo)
-                  print("RECIBE:", muestra)
+          import re, urllib.request
+          req = urllib.request.Request("https://www.disco.com.uy/products/category/43", headers={"User-Agent": "Mozilla/5.0"})
+          html = urllib.request.urlopen(req, timeout=90).read().decode("utf-8", "replace")
+          print("Largo:", len(html))
+          print("Enlaces de producto:", len(set(re.findall(r'/product/[^"\\\s]+?/(\d+)', html))))
+          print("Precios $:", len(re.findall(r"\$\s*\d", html)), "| palabra price:", html.lower().count("price"))
+          for m in re.finditer(r'<script([^>]*)>', html):
+              fin = html.find("</script>", m.end())
+              if fin - m.end() > 5000:
+                  cuerpo = html[m.end():fin]
+                  print("--- script", m.group(1)[:100], "| largo", len(cuerpo))
+                  print("INICIO:", cuerpo[:600])
+                  medio = cuerpo.lower().find("price")
+                  if medio >= 0:
+                      print("CERCA DE PRICE:", cuerpo[max(0, medio - 500):medio + 500])
           PY
 
 
