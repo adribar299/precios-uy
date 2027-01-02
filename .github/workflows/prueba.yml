@@ -15,23 +15,28 @@ jobs:
           with sync_playwright() as p:
               pagina = p.chromium.launch().new_page()
               vistos = []
+              activo = [False]
               def mirar(r):
                   q = r.request
-                  if q.resource_type in ("fetch", "xhr"):
+                  if activo[0] and q.resource_type not in ("image", "font", "stylesheet", "media", "script"):
                       try:
                           texto = r.text()
                       except Exception:
-                          return
-                      if "price" in texto.lower() and len(texto) > 2000:
-                          vistos.append((q.method, q.url[:600], (q.post_data or "")[:600], texto[:700]))
+                          texto = ""
+                      if len(texto) > 1500:
+                          vistos.append((q.method, q.resource_type, q.url[:500], (q.post_data or "")[:500], len(texto), texto[:400].replace("\n", " ")))
               pagina.on("response", mirar)
               pagina.goto("https://www.disco.com.uy/products/category/43", timeout=90000, wait_until="domcontentloaded")
-              for i in range(12):
-                  pagina.mouse.wheel(0, 5000)
+              pagina.wait_for_timeout(6000)
+              contar = lambda: pagina.locator('a[href*="/product/"]').count()
+              print("Enlaces antes:", contar())
+              activo[0] = True
+              for i in range(15):
+                  pagina.mouse.wheel(0, 4000)
                   pagina.wait_for_timeout(1500)
-              print("Pedidos con precios:", len(vistos))
-              for metodo, url, cuerpo, muestra in vistos[-3:]:
-                  print("---", metodo, url)
+              print("Enlaces despues:", contar(), "| Pedidos:", len(vistos))
+              for metodo, tipo, url, cuerpo, largo, muestra in vistos[:6]:
+                  print("---", metodo, tipo, largo, url)
                   print("ENVIA:", cuerpo)
                   print("RECIBE:", muestra)
           PY
